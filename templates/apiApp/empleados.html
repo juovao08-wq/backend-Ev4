@@ -1,0 +1,122 @@
+{% extends 'base.html' %}
+{% load static %}
+
+{% block title %}Empleados - Bodega de Repuestos{% endblock %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-4 pb-2 border-bottom">
+    <div>
+        <h2 class="fw-bold mb-0">
+            <i class="bi bi-people text-warning me-2"></i>Empleados de Bodega
+        </h2>
+        <small class="text-muted">Gestión de personal y consumo de API REST protegida con JWT</small>
+    </div>
+    <a href="{% url 'trabajadores:agregar' %}" class="btn btn-dark">
+        <i class="bi bi-plus-circle me-1"></i>Nuevo Empleado
+    </a>
+</div>
+
+<!-- Consumo de API REST con fetch() -->
+<div class="card shadow-sm border-0 mb-4">
+    <div class="card-header bg-dark text-white d-flex justify-content-between align-items-center py-3">
+        <span>
+            <i class="bi bi-cloud-arrow-down text-warning me-2"></i>
+            <strong>Consumo API REST</strong>
+            <span class="badge bg-secondary ms-1">GET /api/trabajadores/</span>
+        </span>
+        <button id="btnCargarApi" class="btn btn-warning btn-sm fw-semibold">
+            <i class="bi bi-arrow-clockwise me-1"></i>Cargar desde API
+        </button>
+    </div>
+    <div class="card-body bg-white">
+        <ul id="listaApi" class="list-group list-group-flush">
+            <li class="list-group-item text-muted">
+                Presiona "Cargar desde API" para consultar los registros en formato JSON...
+            </li>
+        </ul>
+    </div>
+</div>
+
+<!-- Tabla tradicional de Django -->
+<div class="card shadow-sm border-0">
+    <div class="card-header bg-white py-3">
+        <h5 class="mb-0 fw-semibold">Listado Registrado en Base de Datos</h5>
+    </div>
+    <div class="card-body p-0">
+        {% if empleados %}
+        <div class="table-responsive">
+            <table class="table table-hover align-middle mb-0">
+                <thead class="table-light">
+                    <tr>
+                        <th class="ps-4">ID</th>
+                        <th>Nombre</th>
+                        <th>Email</th>
+                        <th>Teléfono</th>
+                        <th class="text-end pe-4">Opciones</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for emp in empleados %}
+                    <tr>
+                        <td class="ps-4"><span class="badge bg-dark">#{{ emp.id }}</span></td>
+                        <td class="fw-semibold">{{ emp.nombre }}</td>
+                        <td><i class="bi bi-envelope text-muted me-1"></i>{{ emp.email }}</td>
+                        <td><i class="bi bi-telephone text-muted me-1"></i>{{ emp.telefono }}</td>
+                        <td class="text-end pe-4">
+                            <a href="{% url 'trabajadores:editar' emp.id %}" class="btn btn-outline-success btn-sm" title="Editar">
+                                <i class="bi bi-pencil"></i>
+                            </a>
+                            <a href="/eliminarEmpleado/{{ emp.id }}" class="btn btn-outline-danger btn-sm" title="Eliminar">
+                                <i class="bi bi-trash"></i>
+                            </a>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% else %}
+        <div class="p-4 text-center text-muted">
+            <i class="bi bi-inbox fs-2 d-block mb-2"></i>
+            No hay empleados registrados en la bodega.
+        </div>
+        {% endif %}
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+    document.getElementById('btnCargarApi').addEventListener('click', () => {
+        const lista = document.getElementById('listaApi');
+        lista.innerHTML = '<li class="list-group-item text-muted">Cargando datos desde la API...</li>';
+
+        fetch('/api/trabajadores/')
+            .then(response => {
+                if (!response.ok) {
+                    throw new Error(`Error HTTP ${response.status}: Acceso denegado (JWT requerido)`);
+                }
+                return response.json();
+            })
+            .then(data => {
+                lista.innerHTML = '';
+                if (data.length === 0) {
+                    lista.innerHTML = '<li class="list-group-item text-muted">No hay registros en la API.</li>';
+                    return;
+                }
+                data.forEach(emp => {
+                    const item = document.createElement('li');
+                    item.className = 'list-group-item d-flex justify-content-between align-items-center';
+                    item.innerHTML = `
+                        <span><strong class="text-dark">#${emp.id} - ${emp.nombre}</strong> &middot; ${emp.email}</span>
+                        <span class="badge bg-light text-dark border">${emp.telefono}</span>
+                    `;
+                    lista.appendChild(item);
+                });
+            })
+            .catch(error => {
+                lista.innerHTML = `<li class="list-group-item list-group-item-danger rounded">${error.message}</li>`;
+            });
+    });
+</script>
+{% endblock %}
