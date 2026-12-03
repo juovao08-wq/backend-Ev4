@@ -1,0 +1,258 @@
+{% extends 'base.html' %}
+
+{% block title %}Inicio y Catálogo - Bodega de Repuestos{% endblock %}
+
+{% block extra_css %}
+<style>
+    .modal-bodega .form-control,
+    .modal-bodega .form-select {
+        background-color: #e9ecef;
+        border: 1px solid #ced4da;
+    }
+    .modal-bodega .form-control:focus,
+    .modal-bodega .form-select:focus {
+        background-color: #dfe3e7;
+        border-color: #6c757d;
+        box-shadow: 0 0 0 0.2rem rgba(108, 117, 125, 0.2);
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+<!-- Encabezado / Bienvenida -->
+<div class="p-4 p-md-5 mb-4 rounded-3 bg-dark text-white shadow-sm border-start border-warning border-5">
+    <div class="row align-items-center g-3">
+        <div class="col-lg-8">
+            <span class="badge bg-warning text-dark mb-2 fw-semibold">
+                <i class="bi bi-box-seam me-1"></i>Sistema Integrado de Bodega
+            </span>
+            <h1 class="fw-bold mb-2">Bodega de Repuestos Automotrices</h1>
+            <p class="text-white-50 mb-3">
+                Inventario conectado a MySQL y gestión de personal con API REST protegida por JWT.
+            </p>
+            <div class="d-flex flex-wrap gap-2">
+                <button type="button" class="btn btn-warning fw-semibold" data-bs-toggle="modal" data-bs-target="#modalNuevoRepuesto">
+                    <i class="bi bi-plus-circle me-1"></i>Nuevo Repuesto
+                </button>
+                <a href="{% url 'trabajadores:empleados' %}" class="btn btn-outline-light">
+                    <i class="bi bi-people-fill me-1"></i>Ver Trabajadores ({{ total_empleados }})
+                </a>
+                <a href="{% url 'trabajadores:agregar' %}" class="btn btn-outline-light">
+                    <i class="bi bi-person-plus me-1"></i>Agregar Personal
+                </a>
+            </div>
+        </div>
+        <div class="col-lg-4">
+            <div class="row g-2 text-center">
+                <div class="col-6">
+                    <div class="p-3 rounded bg-secondary bg-opacity-25 border border-secondary">
+                        <div class="fs-3 fw-bold text-warning">{{ repuestos|length }}</div>
+                        <small class="text-white-50">Repuestos</small>
+                    </div>
+                </div>
+                <div class="col-6">
+                    <div class="p-3 rounded bg-secondary bg-opacity-25 border border-secondary">
+                        <div class="fs-3 fw-bold text-warning">{{ total_empleados }}</div>
+                        <small class="text-white-50">Empleados</small>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Buscador y filtros por categoría -->
+<div class="card shadow-sm border-0 mb-4">
+    <div class="card-body d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-3">
+        <div class="d-flex flex-wrap gap-2" id="filtrosCategoria">
+            <button type="button" class="btn btn-dark btn-sm active" data-cat="Todos">Todos</button>
+            <button type="button" class="btn btn-outline-dark btn-sm" data-cat="Motor">Motor</button>
+            <button type="button" class="btn btn-outline-dark btn-sm" data-cat="Frenos">Frenos</button>
+            <button type="button" class="btn btn-outline-dark btn-sm" data-cat="Suspensión">Suspensión</button>
+            <button type="button" class="btn btn-outline-dark btn-sm" data-cat="Eléctrico">Eléctrico</button>
+        </div>
+        <div class="input-group input-group-sm" style="max-width: 280px;">
+            <span class="input-group-text bg-light"><i class="bi bi-search"></i></span>
+            <input type="text" id="buscadorRepuestos" class="form-control" placeholder="Buscar repuesto o SKU...">
+        </div>
+    </div>
+</div>
+
+<!-- Grilla de catálogo desde MySQL -->
+{% if repuestos %}
+<div class="row g-4" id="gridCatalogo">
+    {% for r in repuestos %}
+    <div class="col-md-6 col-lg-4 item-repuesto"
+         data-categoria="{{ r.categoria }}"
+         data-texto="{{ r.nombre|lower }} {{ r.sku|lower }} {{ r.categoria|lower }}">
+        <div class="card h-100 shadow-sm border-0">
+            <div class="card-header bg-dark text-white d-flex justify-content-between align-items-center py-2">
+                <small class="text-warning fw-semibold">{{ r.sku }}</small>
+                <div class="d-flex align-items-center gap-2">
+                    <span class="badge bg-secondary">{{ r.categoria }}</span>
+                    <a href="{% url 'trabajadores:eliminar_repuesto' r.id %}"
+                       class="text-danger text-decoration-none"
+                       title="Eliminar repuesto"
+                       onclick="return confirm('¿Eliminar {{ r.nombre }} del inventario?');">
+                        <i class="bi bi-trash-fill"></i>
+                    </a>
+                </div>
+            </div>
+            <div class="card-body d-flex flex-column">
+                <div class="d-flex align-items-center gap-3 mb-3">
+                    <div class="rounded-3 bg-light border d-flex align-items-center justify-content-center"
+                         style="width: 52px; height: 52px;">
+                        <i class="bi {{ r.get_icono }} fs-3 text-dark"></i>
+                    </div>
+                    <h5 class="card-title fw-bold mb-0 fs-6">{{ r.nombre }}</h5>
+                </div>
+                <p class="card-text text-muted small flex-grow-1">
+                    {{ r.descripcion|default:"Sin descripción registrada." }}
+                </p>
+                <div class="d-flex justify-content-between align-items-center pt-3 border-top mt-2">
+                    <span class="fs-5 fw-bold text-dark">${{ r.precio }}</span>
+                    <div class="d-flex align-items-center gap-1">
+                        <a href="{% url 'trabajadores:ajustar_stock' r.id 'restar' %}"
+                           class="btn btn-outline-secondary btn-sm py-0 px-2" title="Descontar 1">-</a>
+                        {% if r.stock == 0 %}
+                            <span class="badge bg-secondary">Agotado (0)</span>
+                        {% elif r.stock <= 5 %}
+                            <span class="badge bg-danger-subtle text-danger border border-danger-subtle">
+                                Stock bajo ({{ r.stock }})
+                            </span>
+                        {% else %}
+                            <span class="badge bg-success-subtle text-success border border-success-subtle">
+                                En stock ({{ r.stock }})
+                            </span>
+                        {% endif %}
+                        <a href="{% url 'trabajadores:ajustar_stock' r.id 'sumar' %}"
+                           class="btn btn-outline-secondary btn-sm py-0 px-2" title="Sumar 1">+</a>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+    {% endfor %}
+</div>
+{% else %}
+<div class="card shadow-sm border-0 text-center p-5">
+    <i class="bi bi-box-seam fs-1 text-muted mb-2"></i>
+    <h5 class="fw-bold">Tu tabla de repuestos en MySQL está vacía</h5>
+    <p class="text-muted mb-3">Puedes crear tu primer repuesto manualmente o cargar 6 productos de ejemplo con un clic.</p>
+    <div class="d-flex justify-content-center gap-2">
+        <a href="{% url 'trabajadores:cargar_demo' %}" class="btn btn-warning fw-semibold">
+            <i class="bi bi-lightning-fill me-1"></i>Cargar 6 Repuestos de Prueba
+        </a>
+        <button type="button" class="btn btn-dark" data-bs-toggle="modal" data-bs-target="#modalNuevoRepuesto">
+            <i class="bi bi-plus-circle me-1"></i>Crear Manualmente
+        </button>
+    </div>
+</div>
+{% endif %}
+
+<div id="sinResultados" class="alert alert-secondary text-center mt-4 d-none">
+    No se encontraron repuestos que coincidan con tu búsqueda.
+</div>
+
+<!-- Modal Nuevo Repuesto -->
+<div class="modal fade modal-bodega" id="modalNuevoRepuesto" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content border-0 shadow">
+            <div class="modal-header bg-dark text-white">
+                <h5 class="modal-title fw-bold">
+                    <i class="bi bi-plus-circle text-warning me-2"></i>Nuevo Repuesto
+                </h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+            </div>
+            <form method="post" action="{% url 'trabajadores:catalogo' %}">
+                {% csrf_token %}
+                <div class="modal-body">
+                    <div class="row g-3">
+                        <div class="col-5">
+                            <label class="form-label fw-semibold small">SKU</label>
+                            <input type="text" name="sku" class="form-control form-control-sm" placeholder="REP-007" required>
+                        </div>
+                        <div class="col-7">
+                            <label class="form-label fw-semibold small">Categoría</label>
+                            <select name="categoria" class="form-select form-select-sm" required>
+                                <option value="Motor">Motor</option>
+                                <option value="Frenos">Frenos</option>
+                                <option value="Suspensión">Suspensión</option>
+                                <option value="Eléctrico">Eléctrico</option>
+                            </select>
+                        </div>
+                        <div class="col-12">
+                            <label class="form-label fw-semibold small">Nombre del Repuesto</label>
+                            <input type="text" name="nombre" class="form-control form-control-sm" placeholder="Ej: Correa de Distribución" required>
+                        </div>
+                        <div class="col-6">
+                            <label class="form-label fw-semibold small">Precio (CLP)</label>
+                            <input type="number" name="precio" class="form-control form-control-sm" min="0" placeholder="25990" required>
+                        </div>
+                        <div class="col-6">
+                            <label class="form-label fw-semibold small">Stock Inicial</label>
+                            <input type="number" name="stock" class="form-control form-control-sm" min="0" value="10" required>
+                        </div>
+                        <div class="col-12">
+                            <label class="form-label fw-semibold small">Descripción</label>
+                            <textarea name="descripcion" class="form-control form-control-sm" rows="2" placeholder="Detalle o compatibilidad..."></textarea>
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-footer bg-light">
+                    <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal">Cancelar</button>
+                    <button type="submit" class="btn btn-dark btn-sm px-4">
+                        <i class="bi bi-check-lg text-warning me-1"></i>Guardar en MySQL
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+    let categoriaActiva = 'Todos';
+    const buscador = document.getElementById('buscadorRepuestos');
+    const items = document.querySelectorAll('.item-repuesto');
+    const botones = document.querySelectorAll('#filtrosCategoria button');
+    const avisoVacio = document.getElementById('sinResultados');
+
+    function filtrarCatalogo() {
+        const texto = buscador.value.trim().toLowerCase();
+        let visibles = 0;
+
+        items.forEach(item => {
+            const cat = item.dataset.categoria;
+            const contenido = item.dataset.texto;
+            const coincideCat = (categoriaActiva === 'Todos' || cat === categoriaActiva);
+            const coincideTexto = contenido.includes(texto);
+
+            if (coincideCat && coincideTexto) {
+                item.classList.remove('d-none');
+                visibles++;
+            } else {
+                item.classList.add('d-none');
+            }
+        });
+
+        avisoVacio.classList.toggle('d-none', visibles > 0 || items.length === 0);
+    }
+
+    botones.forEach(btn => {
+        btn.addEventListener('click', () => {
+            botones.forEach(b => {
+                b.classList.remove('btn-dark', 'active');
+                b.classList.add('btn-outline-dark');
+            });
+            btn.classList.remove('btn-outline-dark');
+            btn.classList.add('btn-dark', 'active');
+            categoriaActiva = btn.dataset.cat;
+            filtrarCatalogo();
+        });
+    });
+
+    buscador.addEventListener('input', filtrarCatalogo);
+</script>
+{% endblock %}
